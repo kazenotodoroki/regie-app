@@ -23,7 +23,10 @@ import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebViewAssetLoader
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import java.io.File
 
 class MainActivity : Activity() {
@@ -31,6 +34,8 @@ class MainActivity : Activity() {
     private lateinit var web: WebView
     private var pendingPermission: PermissionRequest? = null
     private var fileCallback: ValueCallback<Array<Uri>>? = null
+    private val mic by lazy { NativeMic(this) }
+    private var pendingMicStart: Triple<Int, Int, JavaScriptReplyProxy>? = null
 
     // Servi en https://appassets.androidplatform.net : contexte sécurisé,
     // nécessaire pour le micro (getUserMedia) et l'AudioWorklet.
@@ -89,12 +94,47 @@ class MainActivity : Activity() {
             }
         }
         web.addJavascriptInterface(Bridge(), "RegieAndroid")
+        // Canal du micro natif : la page envoie « start:<id>:<fréquence> » ou « stop »,
+        // l'app répond par des blocs d'échantillons
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.addWebMessageListener(web, "regieMic", setOf("https://appassets.androidplatform.net")) { _, message, _, _, reply ->
+                val cmd = message.data ?: return@addWebMessageListener
+                when {
+                    cmd.startsWith("start:") -> {
+                        val p = cmd.split(":")
+                        startNativeMic(p.getOrNull(1)?.toIntOrNull() ?: 0, p.getOrNull(2)?.toIntOrNull() ?: 48000, reply)
+                    }
+                    cmd == "stop" -> mic.stop()
+                }
+            }
+        }
         if (savedInstanceState != null) web.restoreState(savedInstanceState)
         else web.loadUrl("https://appassets.androidplatform.net/assets/index.html")
     }
 
+    private fun startNativeMic(deviceId: Int, sampleRate: Int, reply: JavaScriptReplyProxy) {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            mic.start(deviceId, sampleRate, reply)
+        } else {
+            pendingMicStart = Triple(deviceId, sampleRate, reply)
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC_NATIVE)
+        }
+    }
+
+    override fun onDestroy() {
+        mic.stop()
+        super.onDestroy()
+    }
+
     override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, perms, results)
+        if (code == REQ_MIC_NATIVE) {
+            val p = pendingMicStart ?: return
+            pendingMicStart = null
+            if (results.firstOrNull() == PackageManager.PERMISSION_GRANTED) mic.start(p.first, p.second, p.third)
+            else p.third.postMessage("error:permission")
+            return
+        }
         if (code != REQ_MIC) return
         val req = pendingPermission ?: return
         pendingPermission = null
@@ -142,6 +182,9 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
+        fun micList(): String = mic.devicesJson()
+
+        @JavascriptInterface
         fun keepScreenOn(on: Boolean) {
             runOnUiThread {
                 if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -172,5 +215,6 @@ class MainActivity : Activity() {
     companion object {
         private const val REQ_MIC = 42
         private const val REQ_FILE = 43
+        private const val REQ_MIC_NATIVE = 44
     }
 }

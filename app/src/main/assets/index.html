@@ -410,6 +410,7 @@ body.fsmode{overflow:hidden}
     <div class="meter" id="rMeter"><i id="rMRms"></i><s id="rMPk"></s></div>
     <div class="mono dim rinfo" id="rInfo">Micro arrêté</div>
     <div class="grid" style="margin-top:10px">
+      <label class="f">Entrée<select id="rIn"></select></label>
       <label class="f">Affichage<select id="rMode"><option value="fft">FFT</option><option value="oct">1/3 d'octave</option></select></label>
       <label class="f">Lissage<select id="rSmooth"><option value="0">Aucun</option><option value="48">1/48 oct</option><option value="24">1/24 oct</option><option value="12" selected>1/12 oct</option><option value="6">1/6 oct</option><option value="3">1/3 oct</option></select></label>
       <label class="f">Pondération<select id="rW"><option value="Z">Z (aucune)</option><option value="A">A</option><option value="C">C</option></select></label>
@@ -444,8 +445,9 @@ body.fsmode{overflow:hidden}
 <section id="t-delai" hidden>
   <div class="panel">
     <div class="ph"><h2>Mesure par sweep</h2><small>réponse impulsionnelle</small></div>
-    <p class="note" style="margin-top:0">Branchez la sortie du téléphone sur la console. Placez le téléphone à la position d'écoute. Mesurez la source A seule, puis la source B seule : la latence de la chaîne s'annule dans la différence.</p>
+    <p class="note" style="margin-top:0">Branchez la sortie du téléphone sur la console. Placez le téléphone à la position d'écoute. Mesurez la source A seule, puis la source B seule, à la suite : la latence de la chaîne s'annule dans la différence. Avec une sortie USB-C, choisissez « Micro du téléphone » comme entrée.</p>
     <div class="grid" style="margin-top:10px">
+      <label class="f">Entrée micro<select id="dIn"></select></label>
       <label class="f">Durée sweep<select id="dDur"><option value="0.5">0,5 s</option><option value="1" selected>1 s</option><option value="2">2 s</option></select></label>
       <label class="f">Distance max m<input id="dMax" type="number" step="any" inputmode="decimal" value="120"></label>
       <label class="f">Sortie<select id="dCh"><option value="LR">L + R</option><option value="L">L</option><option value="R">R</option></select></label>
@@ -668,6 +670,8 @@ function show(t){
   if(t==='trigo'){drawScene();calcTri()}
   if(t==='rta'){RA.dirty=true;drawRTA();drawSG(0,false)}
   if(t==='projet')renderProjet();
+  if(t==='rta'||t==='delai')buildInputs();
+  micIdle();
 }
 tabs.forEach(b=>b.onclick=()=>show(b.dataset.t));
 function segInit(id,cb){const s=$(id);s.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
@@ -1361,15 +1365,91 @@ async function startGen(){
 $('#gPlay').onclick=()=>gen?stopGen():startGen();
 
 /* ================= MICRO ================= */
-let micStream=null, micSrc=null;
+// Deux chemins : le micro natif Android (entrée choisie, même avec une prise USB-C branchée)
+// ou getUserMedia (Android choisit seul, et prend l'entrée USB si elle existe).
+const NM=window.regieMic||null, HAS_NATIVE=!!(NM&&Android&&Android.micList);
+let micBus=null, micUp=null, micKind=null, micStream=null, srcNode=null, srcReady=false, nmWait=null, inputName='';
+// Tampon de lecture des blocs natifs ; la boucle de régulation garde son remplissage moyen constant,
+// donc une latence stable malgré la dérive d'horloge entre le micro et la sortie (USB)
+const SRC_CODE=`class S extends AudioWorkletProcessor{
+constructor(){super();this.L=65536;this.b=new Float32Array(this.L);this.w=0;this.r=0;this.n=0;
+this.T=Math.round(sampleRate*0.06);this.on=false;this.mx=0;this.em=-1;this.t=0;this.age=0;this.rate=0;this.adj=0;
+this.port.onmessage=e=>{const x=new Float32Array(e.data),M=this.L-1;for(let i=0;i<x.length;i++){this.b[this.w]=x[i];this.w=(this.w+1)&M}
+this.n+=x.length;if(this.n>M){this.n=M;this.r=(this.w+1)&M}}}
+process(i,o){const out=o[0][0],N=out.length,M=this.L-1;
+if(!this.on){if(this.n>=this.T)this.on=true;else{out.fill(0);return true}}
+if(this.n>this.mx)this.mx=this.n;this.t+=N;
+// maximum du remplissage sur 0,5 s : insensible aux blocs livrés en retard
+if(this.t>=sampleRate/2){this.age+=this.t/sampleRate;this.em=this.em<0?this.mx:this.em*0.7+this.mx*0.3;const kp=this.age<8?0.5:this.age<20?0.15:0.06;
+this.rate=Math.max(-200,Math.min(200,kp*(this.em-this.T)));this.mx=0;this.t=0}
+this.adj+=this.rate*N/sampleRate;
+for(let k=0;k<N;k++){if(this.n<=0){out[k]=0;continue}out[k]=this.b[this.r];let st=1;
+if(this.adj>=1&&this.n>=2){st=2;this.adj-=1}else if(this.adj<=-1){st=0;this.adj+=1}
+this.r=(this.r+st)&M;this.n-=st}
+return true}}
+registerProcessor('regie-src',S);`;
+function inputOptions(){
+  let o=[];
+  if(HAS_NATIVE){try{o=JSON.parse(Android.micList()).map(d=>({v:'native:'+d.id,t:d.name,b:d.builtin}))}catch(e){}}
+  o.push({v:'web',t:HAS_NATIVE?'Automatique (choix d’Android)':'Micro par défaut'});
+  return o;
+}
+function buildInputs(){
+  const o=inputOptions(); let cur=store.get('regie.input',null);
+  if(!o.some(x=>x.v===cur))cur=(o.find(x=>x.b)||o[0]).v;
+  ['#rIn','#dIn'].forEach(sel=>{const el=$(sel);el.innerHTML=o.map(x=>`<option value="${x.v}">${esc(x.t)}</option>`).join('');el.value=cur});
+}
+['#rIn','#dIn'].forEach(sel=>$(sel).addEventListener('change',async e=>{
+  store.set('regie.input',e.target.value); buildInputs();
+  if(micUp){try{await ensureMic();toast('Entrée : '+(inputName||$('#rIn').selectedOptions[0].text))}catch(err){toast(micErr(err))}}
+}));
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)buildInputs()});
 async function ensureMic(){
   await ensureCtx();
-  if(micSrc)return micSrc;
-  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('Micro indisponible dans ce contexte.');
-  micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:1}});
-  micSrc=ctx.createMediaStreamSource(micStream);
-  return micSrc;
+  if(!micBus)micBus=ctx.createGain();
+  const want=$('#rIn').value||'web';
+  if(micUp&&micKind===want)return micBus;
+  await openInput(want);
+  return micBus;
 }
+async function openInput(want){
+  closeInput();
+  if(want.startsWith('native:')&&HAS_NATIVE){
+    if(!srcReady){await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([SRC_CODE],{type:'application/javascript'})));srcReady=true}
+    srcNode=new AudioWorkletNode(ctx,'regie-src',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[1]});
+    const started=new Promise((res,rej)=>{nmWait={res,rej};setTimeout(()=>{if(nmWait){nmWait=null;rej(new Error('Le micro du téléphone ne répond pas.'))}},5000)});
+    NM.postMessage(`start:${want.slice(7)}:${ctx.sampleRate}`);
+    try{inputName=await started}catch(err){srcNode=null;throw err}
+    micUp=srcNode;
+  } else {
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('Micro indisponible dans ce contexte.');
+    micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:1}});
+    micUp=ctx.createMediaStreamSource(micStream);
+    inputName=(micStream.getAudioTracks()[0]||{}).label||'';
+  }
+  micUp.connect(micBus); micKind=want;
+}
+function closeInput(){
+  if(micUp){try{micUp.disconnect()}catch(e){}}
+  if(micKind&&micKind.startsWith('native:')&&NM)NM.postMessage('stop');
+  if(micStream){micStream.getTracks().forEach(t=>t.stop());micStream=null}
+  micUp=null; micKind=null; srcNode=null;
+}
+// Ferme le micro quand plus rien ne l'utilise (analyseur arrêté, hors de l'onglet Délais)
+function micIdle(){if(!rtaOn&&curTab!=='delai'&&!measuring)closeInput()}
+if(NM)NM.onmessage=e=>{
+  let d=e.data;
+  if(typeof d==='string'){
+    if(d.startsWith('b64:')){const t=atob(d.slice(4)),u=new Uint8Array(t.length);for(let i=0;i<t.length;i++)u[i]=t.charCodeAt(i);d=u.buffer}
+    else{
+      if(d.startsWith('started:')&&nmWait){nmWait.res(d.slice(8));nmWait=null}
+      else if(d.startsWith('error:')&&nmWait){const m=d.slice(6);nmWait.rej(new Error(m==='permission'?'Accès au micro refusé. Autorisez-le dans les réglages.':'Impossible d’ouvrir cette entrée ('+m+').'));nmWait=null}
+      return;
+    }
+  }
+  if(srcNode)srcNode.port.postMessage(d,[d]);
+};
+buildInputs();
 
 /* ================= ANALYSEUR ================= */
 let an=null, rtaOn=false, frozen=false, hold=false, peaks=null, fbuf=null, tbuf=null, raf=0, LUT=null;
@@ -1461,7 +1541,7 @@ function setRunUI(){
   markTab('rta',rtaOn);
 }
 $('#rRun').onclick=async()=>{
-  if(rtaOn){rtaOn=false;cancelAnimationFrame(raf);keepAwake('rta',false);setRunUI();$('#rInfo').textContent='Micro arrêté';return}
+  if(rtaOn){rtaOn=false;cancelAnimationFrame(raf);keepAwake('rta',false);setRunUI();$('#rInfo').textContent='Micro arrêté';micIdle();return}
   try{
     const s=await ensureMic();
     if(!an){an=ctx.createAnalyser();an.minDecibels=-150;an.maxDecibels=0;s.connect(an)}
@@ -1469,6 +1549,7 @@ $('#rRun').onclick=async()=>{
     allocRTA(); if(!LUT)buildLUT();
     rtaOn=true; frozen=false; RA.lastT=0; keepAwake('rta',true); setRunUI();
     raf=requestAnimationFrame(loop);
+    if(inputName)toast('Entrée : '+inputName);
   }catch(e){$('#rInfo').textContent=micErr(e)}
 };
 $('#rFreeze').onclick=()=>{frozen=!frozen;setRunUI()};
@@ -1668,7 +1749,9 @@ async function ensureRec(){
   return recNode;
 }
 ['#dLvl'].forEach(s=>$(s).addEventListener('input',e=>{const v=+e.target.value;$('#dLvlV').textContent=(v<0?'−':'')+Math.abs(v)+' dBFS'}));
+let measuring=false;
 async function measure(which){
+  measuring=true;
   const btns=['#dA','#dB','#dAB'].map(s=>$(s)); btns.forEach(b=>b.disabled=true);
   $('#dMsg').textContent='Mesure en cours…'; $('#dMsg').style.color='';
   try{
@@ -1697,7 +1780,7 @@ async function measure(which){
     $('#dMsg').textContent=msg;
     showDelay(); drawIR();
   }catch(e){$('#dMsg').textContent=micErr(e);$('#dMsg').style.color='var(--bad)'}
-  finally{btns.forEach(b=>b.disabled=false);keepAwake('delai',false)}
+  finally{btns.forEach(b=>b.disabled=false);keepAwake('delai',false);measuring=false;micIdle()}
 }
 $('#dA').onclick=()=>measure('A'); $('#dB').onclick=()=>measure('B'); $('#dAB').onclick=()=>measure('AB');
 $('#dHaas').addEventListener('change',showDelay);
