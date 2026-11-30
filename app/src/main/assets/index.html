@@ -122,7 +122,29 @@ textarea{width:100%;height:160px;background:var(--bg);color:var(--fg);border:1px
 .row4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .row4 .btn{padding:10px 2px;font-size:12px;letter-spacing:.06em;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rinfo{font-size:11px;margin-top:6px}
-.pk{font-size:12px;color:var(--fg);margin:6px 0 0;min-height:1.4em}
+.pk{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:6px;height:34px}
+.pk div{min-width:0;display:flex;flex-direction:column;justify-content:center;border-left:2px solid var(--line);padding-left:6px;font:12px/1.3 var(--mono);font-variant-numeric:tabular-nums}
+.pk b,.pk span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pk b{font-weight:500;color:var(--fg)} .pk span{color:var(--dim);font-size:11px}
+.pk div.on{border-left-color:var(--accent)}
+.fsbar{display:none}
+.fsgo{width:100%;margin-top:8px}
+body.fsmode{overflow:hidden}
+#t-rta.fs{position:fixed;inset:0;z-index:30;background:var(--bg);gap:6px;overflow:hidden;
+  padding:calc(6px + env(safe-area-inset-top,0px)) max(8px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px))}
+#t-rta.fs .panel{flex:1 1 0;min-height:0;display:flex;flex-direction:column;padding:6px;gap:6px}
+#t-rta.fs .panel>*{margin-top:0!important}
+#t-rta.fs .grid,#t-rta.fs .note,#t-rta.fs .ph,#t-rta.fs .row,#t-rta.fs .fsgo{display:none!important}
+#t-rta.fs canvas{flex:1 1 0;min-height:0;height:auto!important}
+#t-rta.fs .fsbar{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#t-rta.fs .fsbar .btn{padding:8px 2px;font-size:11px;letter-spacing:.06em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#t-rta.fs .tools{display:flex;flex-direction:column;gap:6px}
+#t-rta.fs .row4 .btn{padding:8px 2px;font-size:11px}
+#t-rta.fs .rinfo{font-size:10px}
+#t-rta.fs.lay-rta .panel:nth-child(2),#t-rta.fs.lay-sg .panel:first-child canvas,#t-rta.fs.lay-sg .panel:first-child .pk{display:none}
+#t-rta.fs.lay-sg .panel:first-child{flex:0 0 auto}
+@media (orientation:landscape){#t-rta.fs{flex-direction:row}#t-rta.fs .tools{gap:4px}#t-rta.fs .tools .btn{padding:6px 2px}
+  #t-rta.fs.lay-sg{flex-direction:column}}
 .edit table td{text-align:left}
 .edit .tscroll{background:var(--panel)}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:20;display:flex;gap:14px;align-items:center;width:max-content;max-width:calc(100% - 32px);background:var(--panel2);border:1px solid var(--line);border-left:2px solid var(--accent);padding:10px 12px;font-size:13px;border-radius:var(--r);box-shadow:0 6px 20px rgba(0,0,0,.45)}
@@ -372,11 +394,18 @@ textarea{width:100%;height:160px;background:var(--bg);color:var(--fg);border:1px
 <!-- ============ ANALYSEUR ============ -->
 <section id="t-rta" hidden>
   <div class="panel">
-    <div class="row4">
-      <button class="btn pri" id="rRun">DÉMARRER</button>
-      <button class="btn" id="rFreeze" disabled>FIGER</button>
-      <button class="btn" id="rAvgBtn" disabled>MOYENNE</button>
-      <button class="btn" id="rHold">CRÊTES</button>
+    <div class="tools">
+      <div class="row4">
+        <button class="btn pri" id="rRun">DÉMARRER</button>
+        <button class="btn" id="rFreeze" disabled>FIGER</button>
+        <button class="btn" id="rAvgBtn" disabled>MOYENNE</button>
+        <button class="btn" id="rHold">CRÊTES</button>
+      </div>
+      <div class="fsbar">
+        <button class="btn" id="fsMode">FFT</button>
+        <button class="btn" id="fsLay">RTA + SPECTRO</button>
+        <button class="btn" id="fsExit">QUITTER</button>
+      </div>
     </div>
     <div class="meter" id="rMeter"><i id="rMRms"></i><s id="rMPk"></s></div>
     <div class="mono dim rinfo" id="rInfo">Micro arrêté</div>
@@ -388,13 +417,14 @@ textarea{width:100%;height:160px;background:var(--bg);color:var(--fg);border:1px
       <label class="f">Réactivité<select id="rAvg"><option value="0.5">Rapide</option><option value="0.8" selected>Moyenne</option><option value="0.93">Lente</option></select></label>
     </div>
     <canvas id="rCv" style="height:250px;margin-top:10px;touch-action:pan-y"></canvas>
-    <p class="mono pk" id="rPeaks"></p>
+    <div class="pk" id="rPeaks"></div>
     <div class="row" style="margin-top:8px">
       <button class="btn sm" id="rRef">CAPTURER RÉF.</button>
       <button class="btn sm" id="rRefClr" hidden>EFFACER RÉF.</button>
       <div class="grow"></div>
       <button class="btn sm" id="rSave">ENVOYER AU PROJET</button>
     </div>
+    <button class="btn fsgo" id="fsGo">PLEIN ÉCRAN</button>
   </div>
   <div class="panel">
     <div class="ph"><h2>Spectrogramme</h2><small id="sgInfo"></small></div>
@@ -629,6 +659,7 @@ $('#gT').addEventListener('input',e=>setT(num(e.target),'g'));
 const tabs=$$('#tabs button');
 let curTab=null;
 function show(t){
+  if(typeof fsOn!=='undefined'&&fsOn&&t!=='rta')setFs(false);
   curTab=t;
   tabs.forEach(b=>b.setAttribute('aria-selected',b.dataset.t===t));
   $$('main>section').forEach(s=>s.hidden=s.id!=='t-'+t);
@@ -738,7 +769,7 @@ function renderPjCounts(){
 }
 function itemSummary(i){
   if(i.kind==='val')return `${i.label} = ${i.value}`;
-  if(i.kind==='curve')return `${i.bands.length} bandes de 1/3 d'octave`;
+  if(i.kind==='curve')return i.grid&&i.mode!=='oct'?'courbe FFT · '+i.grid.length+' points':i.bands.length+' bandes de 1/3 d’octave';
   return (i.outputs||[]).slice(0,2).map(o=>`${o[0]} ${o[1]}`).join(' · ')||((i.rows||[]).length+' lignes');
 }
 function renderProjet(){
@@ -769,21 +800,31 @@ function renderProjet(){
         if(kv.length)h+='<div class="tscroll"><table>'+kv.map(x=>`<tr><td>${esc(x[0])}</td><td>${esc(x[1])}</td></tr>`).join('')+'</table></div>';
         if(i.rows)h+='<div class="tscroll"><table>'+i.rows.map(r=>'<tr>'+r.map(c=>`<td>${esc(c)}</td>`).join('')+'</tr>').join('')+'</table></div>';
       }
-      if(i.kind==='curve')h+='<canvas class="mini" id="itCv" style="height:110px"></canvas>';
+      if(i.kind==='curve'){h+='<canvas class="mini" id="itCv" style="height:130px"></canvas><div class="row">';
+        if(i.grid)h+=`<button class="btn sm" data-a="view">${(i.view||i.mode||'fft')==='oct'?'Voir la courbe FFT':'Voir en 1/3 d’octave'}</button>`;
+        h+='<button class="btn sm" data-a="cmp">Comparer dans l’analyseur</button></div>'}
       h+=`<label class="f">Note<input type="text" id="itNote" value="${esc(i.note||'')}" autocomplete="off"></label>
         <div class="row"><button class="btn sm" data-a="exp">Exporter</button><button class="btn sm" data-a="close">Fermer</button><div class="grow"></div><button class="btn warn sm" data-a="del">${pjItDel?'Confirmer la suppression':'Supprimer'}</button></div></div>`;
     }
     return h;
   }).join(''):'<p class="note">Rien de mémorisé pour l’instant.</p>';
-  const cvi=$('#itCv'); if(cvi){const i=p.items.find(x=>x.id===pjOpen);if(i)drawMiniCurve(cvi,i.bands)}
+  const cvi=$('#itCv'); if(cvi){const i=p.items.find(x=>x.id===pjOpen);if(i)drawMiniCurve(cvi,i)}
 }
-function drawMiniCurve(cv,bands){
+function curveGrid(i){ // courbe fine ; reconstruite depuis les tiers d'octave pour les anciennes sauvegardes
+  if(i.grid)return i.grid;
+  return GRID.map(fc=>{const x=Math.log2(fc/25)*3,k=Math.max(0,Math.min(OCT.length-2,Math.floor(x))),u=Math.max(0,Math.min(1,x-k));return i.bands[k]*(1-u)+i.bands[k+1]*u});
+}
+function drawMiniCurve(cv,i){
   const {w,h,d}=fitCanvas(cv),g=cv.getContext('2d');g.clearRect(0,0,w,h);
-  const v=bands.filter(isFinite), hi=Math.ceil(Math.max(...v)/10)*10, lo=hi-60, bw=w/bands.length;
-  g.fillStyle=css('--accent');
-  bands.forEach((b,k)=>{const y=clamp((hi-b)/(hi-lo),0,1)*(h-12*d);g.fillRect(k*bw+1,y,bw-2,h-12*d-y)});
-  g.fillStyle=css('--dim');g.font=`${9*d}px ${css('--mono')}`;g.textAlign='left';g.fillText(hi+' dB',3*d,10*d);
-  [[3,'50'],[9,'200'],[16,'1k'],[23,'5k'],[27,'12k']].forEach(([k,t])=>g.fillText(t,k*bw,h-2*d));
+  const asOct=!i.grid||(i.view||i.mode||'fft')==='oct', vals=asOct?i.bands:i.grid;
+  const v=vals.filter(isFinite), hi=Math.ceil(Math.max(...v)/10)*10, lo=hi-60, ph=h-14*d;
+  const yv=db=>Math.max(0,Math.min(1,(hi-db)/(hi-lo)))*ph, xf=fq=>(Math.log10(fq)-LMIN)/LSPAN*w;
+  g.strokeStyle=css('--line');g.lineWidth=1;
+  [100,1000,10000].forEach(fq=>{const x=Math.round(xf(fq))+.5;g.beginPath();g.moveTo(x,0);g.lineTo(x,ph);g.stroke()});
+  if(asOct){const bw=w/i.bands.length;g.fillStyle=css('--accent');i.bands.forEach((b,k)=>{const y=yv(b);g.fillRect(k*bw+1,y,bw-2,ph-y)})}
+  else{g.beginPath();i.grid.forEach((b,k)=>{const x=xf(GRID[k]),y=yv(b);k?g.lineTo(x,y):g.moveTo(x,y)});g.strokeStyle=css('--accent');g.lineWidth=1.5*d;g.stroke()}
+  g.fillStyle=css('--dim');g.font=`${9*d}px ${css('--mono')}`;g.textAlign='left';g.fillText(hi+' dB',3*d,10*d);g.fillText(lo+' dB',3*d,ph-3*d);
+  [[50,'50'],[200,'200'],[1000,'1k'],[5000,'5k'],[15000,'15k']].forEach(([fq,t])=>{g.textAlign='center';g.fillText(t,asOct?(Math.log2(fq/25)*3+0.5)*w/i.bands.length:xf(fq),h-2*d)});
 }
 $('#pjSel').addEventListener('change',e=>switchPj(e.target.value));
 $('#pjNew').onclick=()=>{const p=blankPj('Projet '+(PJ.list.length+1));PJ.list.push(p);switchPj(p.id);$('#pjName').focus();$('#pjName').select()};
@@ -799,6 +840,8 @@ $('#pjItems').addEventListener('click',e=>{
   const p=proj(), i=p.items.find(x=>x.id===pjOpen); if(!i)return;
   if(b.dataset.a==='close'){pjOpen=null}
   if(b.dataset.a==='exp'){shareOut(slug(p.name)+'_'+slug(i.title)+'.txt','text/plain',itemText(i));return}
+  if(b.dataset.a==='view'){i.view=(i.view||i.mode||'fft')==='oct'?'fft':'oct';saveP()}
+  if(b.dataset.a==='cmp'){RA.ref={grid:curveGrid(i),bands:i.bands,t:i.t,title:i.title};store.set('regie.ref',RA.ref);setRunUI();$('#rMode').value=i.grid&&i.mode!=='oct'?'fft':'oct';show('rta');window.scrollTo(0,0);toast('Courbe affichée en référence dans l’analyseur.');return}
   if(b.dataset.a==='del'){if(!pjItDel){pjItDel=true;renderProjet();return}p.items=p.items.filter(x=>x!==i);pjOpen=null;pjItDel=false;saveP()}
   renderProjet();
 });
@@ -824,7 +867,9 @@ function itemText(i){
   const L=[i.title||'',new Date(i.t).toLocaleString('fr-CH'),''];
   if(i.kind==='val')L.push(`${i.label} : ${i.value}`);
   if(i.kind==='calc'){(i.inputs||[]).forEach(x=>L.push(`${x[0]} : ${x[1]}`));if((i.inputs||[]).length)L.push('');(i.outputs||[]).forEach(x=>L.push(`${x[0]} : ${x[1]}`));if(i.rows){L.push('');i.rows.forEach(r=>L.push(r.join('\t')))}}
-  if(i.kind==='curve'){L.push('Fréquence (Hz)\tNiveau (dB)');OCT.forEach((c,k)=>L.push(`${c}\t${nf(i.bands[k],1)}`))}
+  if(i.kind==='curve'){
+    if(i.grid&&i.mode!=='oct'){L.push('Courbe fine (1/24 oct.)','Fréquence (Hz)\tNiveau (dB)');GRID.forEach((fq,k)=>L.push(`${nf(fq,1)}\t${nf(i.grid[k],1)}`));L.push('')}
+    L.push('Tiers d’octave','Fréquence (Hz)\tNiveau (dB)');OCT.forEach((c,k)=>L.push(`${c}\t${nf(i.bands[k],1)}`))}
   if(i.note)L.push('','Note : '+i.note);
   return L.join('\r\n');
 }
@@ -853,6 +898,8 @@ function projectCSV(p){
   row();
   row('COURBES 1/3 D’OCTAVE (dB)'); row('Date','Titre',...OCT.map(String));
   p.items.filter(i=>i.kind==='curve').forEach(i=>row(new Date(i.t).toLocaleString('fr-CH'),i.title+(i.note?' — '+i.note:''),...i.bands.map(v=>nf(v,1))));
+  const fine=p.items.filter(i=>i.kind==='curve'&&i.grid);
+  if(fine.length){row();row('COURBES FINES 1/24 D’OCTAVE (dB)');row('Date','Titre',...GRID.map(fq=>nf(fq,fq<100?1:0)));fine.forEach(i=>row(new Date(i.t).toLocaleString('fr-CH'),i.title,...i.grid.map(v=>nf(v,1))))}
   return '﻿'+L.join('\r\n');
 }
 $('#pjExpJson').onclick=()=>{const p=proj();shareOut(slug(p.name)+'_'+new Date().toISOString().slice(0,10)+'.json','application/json',JSON.stringify({app:'Régie',format:1,exported:new Date().toISOString(),project:p},null,1))};
@@ -1441,8 +1488,10 @@ $('#rRef').onclick=()=>{
 $('#rRefClr').onclick=()=>{RA.ref=null;store.set('regie.ref',null);setRunUI();redrawRTA()};
 $('#rSave').onclick=()=>{
   if(!RA.P||!an){toast('Démarrez l’analyseur avant d’envoyer une courbe.');return}
-  const w=$('#rW').value, bands=OCT.map(c=>Math.round(bandLevel(c)*10)/10);
-  const it=addItem({kind:'curve',title:`Spectre 1/3 oct. (pond. ${w}${RA.avg?', moyenne de '+RA.avgN+' trames':''})`,bands,weight:w,fft:an.fftSize,avgN:RA.avg?RA.avgN:0});
+  const w=$('#rW').value, mode=$('#rMode').value, N=+$('#rSmooth').value||24, r1=v=>Math.round(v*10)/10;
+  const bands=OCT.map(c=>r1(bandLevel(c))), grid=GRID.map(fc=>r1(smoothAt(fc,N)));
+  const lab=mode==='oct'?'1/3 oct.':'FFT, lissage 1/'+N+' oct.';
+  const it=addItem({kind:'curve',title:`Spectre ${lab} (pond. ${w}${RA.avg?', moyenne de '+RA.avgN+' trames':''})`,mode,bands,grid,smooth:N,weight:w,fft:an.fftSize,avgN:RA.avg?RA.avgN:0});
   toast('Courbe envoyée au projet « '+proj().name+' ».',()=>removeItem(it.id));
 };
 function micErr(e){return (e&&e.name==='NotAllowedError')?'Accès au micro refusé. Autorisez-le dans les réglages.':(e&&e.message)||'Micro indisponible.'}
@@ -1469,7 +1518,9 @@ function updateMeter(m,ts){
 }
 function updatePeaks(){
   const pk=findPeaks(3);
-  $('#rPeaks').textContent=pk.length?'Pics  '+pk.map(p=>`${fHz(p.hz)} ${noteName(p.hz).split(' ')[0]} ${f(p.db,0)}`.replace(/ /g,'\u00a0')).join(' · '):'';
+  let h='';
+  for(let i=0;i<3;i++){const p=pk[i];h+=p?`<div class="${i?'':'on'}"><b>${fHz(p.hz)}</b><span>${noteName(p.hz).split(' ')[0]} · ${f(p.db,0)} dB</span></div>`:'<div><b>—</b><span>&nbsp;</span></div>'}
+  $('#rPeaks').innerHTML=h;
 }
 function cursorBox(g,w,h,d,x,lines,top){
   g.font=`${10*d}px ${css('--mono')}`;
@@ -1580,6 +1631,23 @@ function bindCursor(cv,key,axis){
   cv.addEventListener('dblclick',()=>{RA[key]=null;redrawRTA()});
 }
 bindCursor($('#rCv'),'cur','x'); bindCursor($('#sgCv'),'sgCur','y');
+let fsOn=false; const FSLAY=[['both','RTA + SPECTRO'],['rta','RTA SEUL'],['sg','SPECTRO SEUL']]; let fsLay=0;
+function setFs(on){
+  fsOn=on; const sec=$('#t-rta');
+  sec.classList.toggle('fs',on); document.body.classList.toggle('fsmode',on);
+  sec.classList.remove('lay-rta','lay-sg'); if(on&&fsLay)sec.classList.add('lay-'+FSLAY[fsLay][0]);
+  $('#fsLay').textContent=FSLAY[fsLay][1]; $('#fsMode').textContent=$('#rMode').value==='oct'?'1/3 OCT':'FFT';
+  if(Android&&Android.immersive)Android.immersive(on);
+  else{try{if(on&&!document.fullscreenElement)document.documentElement.requestFullscreen().catch(()=>{});if(!on&&document.fullscreenElement)document.exitFullscreen().catch(()=>{})}catch(e){}}
+  requestAnimationFrame(()=>redrawRTA());
+}
+$('#fsGo').onclick=()=>{if(curTab!=='rta')show('rta');setFs(true)};
+$('#fsExit').onclick=()=>setFs(false);
+$('#fsLay').onclick=()=>{fsLay=(fsLay+1)%3;setFs(true)};
+$('#fsMode').onclick=()=>{$('#rMode').value=$('#rMode').value==='oct'?'fft':'oct';peaks=null;setFs(true)};
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&fsOn&&!(Android&&Android.immersive))setFs(false)});
+// bouton retour Android : quitte d'abord le plein écran
+window.regieBack=()=>{if(fsOn){setFs(false);return true}return false};
 sgLabels(); setRunUI();
 
 /* ================= DÉLAIS ================= */

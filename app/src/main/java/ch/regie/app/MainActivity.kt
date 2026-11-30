@@ -20,6 +20,9 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.core.content.FileProvider
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.WebViewAssetLoader
 import java.io.File
 
@@ -115,7 +118,11 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        moveTaskToBack(true) // garde le compteur et l'audio en vie
+        // L'app quitte d'abord le plein écran de l'analyseur ; sinon elle passe en arrière-plan
+        // (le compteur d'heures et l'audio restent en vie)
+        web.evaluateJavascript("window.regieBack ? window.regieBack() : false") { handled ->
+            if (handled != "true") moveTaskToBack(true)
+        }
     }
 
     inner class Bridge {
@@ -139,6 +146,19 @@ class MainActivity : Activity() {
             runOnUiThread {
                 if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+        }
+
+        @JavascriptInterface
+        fun immersive(on: Boolean) {
+            runOnUiThread {
+                val ctl = WindowCompat.getInsetsController(window, window.decorView)
+                if (on) {
+                    ctl.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    ctl.hide(WindowInsetsCompat.Type.systemBars())
+                } else {
+                    ctl.show(WindowInsetsCompat.Type.systemBars())
+                }
             }
         }
 
