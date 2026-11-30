@@ -11,15 +11,25 @@ android {
         applicationId = "ch.regie.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 3
+        versionName = "1.2"
+    }
+
+    // Clé fixe versionnée dans le dépôt : chaque APK compilé est signé pareil,
+    // donc les mises à jour s'installent par-dessus l'ancienne version.
+    signingConfigs {
+        create("regie") {
+            storeFile = file("regie.keystore")
+            storePassword = "regie-app"
+            keyAlias = "regie"
+            keyPassword = "regie-app"
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Signée avec la clé de debug pour pouvoir l'installer directement
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("regie")
         }
     }
     compileOptions {

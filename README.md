@@ -1,6 +1,6 @@
 # Régie — outils d'ingénieur du son (Android)
 
-Heures (timbrage), projets de mesures, célérité, télémètre (sans inclinomètre, vue 3D), line array,
+Heures (timbrage), projets de mesures, célérité, télémètre (sans inclinomètre, vue 3D),
 générateur (rose, blanc, sinus, sweep), analyseur (FFT / 1/3 oct., pondération A/C, moyenne,
 courbe de référence, spectrogramme) et mesure de délai entre deux sources par sweep.
 Fonctionne hors ligne. Les heures sont stockées sur le téléphone ; export CSV par le menu Partager.

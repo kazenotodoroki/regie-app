@@ -141,7 +141,6 @@ textarea{width:100%;height:160px;background:var(--bg);color:var(--fg);border:1px
       <button data-t="projet">PROJET</button>
       <button data-t="son">CÉLÉRITÉ</button>
       <button data-t="trigo">TÉLÉMÈTRE</button>
-      <button data-t="array">LINE ARRAY</button>
       <button data-t="gen">GÉNÉRATEUR</button>
       <button data-t="rta">ANALYSEUR</button>
       <button data-t="delai">DÉLAIS</button>
@@ -344,46 +343,6 @@ textarea{width:100%;height:160px;background:var(--bg);color:var(--fg);border:1px
     <div class="kv" style="margin-top:10px">
       <div><span>Angle</span><b id="g4A" class="acc"></b></div><div><span>Distance oblique</span><b id="g4L"></b></div><div><span>Pente</span><b id="g4P"></b></div>
     </div>
-  </div>
-</section>
-
-<!-- ============ LINE ARRAY ============ -->
-<section id="t-array" hidden>
-  <div class="panel" data-mem="Courbure de ligne">
-    <div class="ph"><h2>Courbure de ligne</h2><small>vue de profil</small></div>
-    <div class="grid">
-      <label class="f">Haut du système m<input id="aH" type="number" step="any" inputmode="decimal" value="10"></label>
-      <label class="f">Nb d'enceintes<input id="aN" type="number" step="1" min="2" max="24" inputmode="numeric" value="12"></label>
-      <label class="f">Hauteur enceinte m<input id="aB" type="number" step="any" inputmode="decimal" value="0.36"></label>
-      <label class="f">1er rang m<input id="aD1" type="number" step="any" inputmode="decimal" value="6"></label>
-      <label class="f">Dernier rang m<input id="aD2" type="number" step="any" inputmode="decimal" value="55"></label>
-      <label class="f">Hauteur oreille m<input id="aE" type="number" step="any" inputmode="decimal" value="1.7"></label>
-      <label class="f">Angle inter max °<input id="aMax" type="number" step="any" inputmode="decimal" value="10"></label>
-      <label class="f">Pas d'angle °<select id="aStep"><option>0.25</option><option selected>0.5</option><option>1</option></select></label>
-    </div>
-    <canvas id="aCv" style="height:220px;margin-top:12px"></canvas>
-    <div class="kv" style="margin-top:10px">
-      <div><span>Site du bumper</span><b id="aSite" class="acc"></b></div><div><span>Courbure totale</span><b id="aTot"></b></div><div><span>Longueur ligne</span><b id="aLen"></b></div><div><span>Bas du système</span><b id="aLow"></b></div>
-    </div>
-    <p class="warnmsg" id="aWarn" hidden></p>
-    <div class="tscroll" style="margin-top:10px"><table id="aTab"></table></div>
-    <p class="note">Visée progressive : les enceintes du haut couvrent le fond avec des petits angles, celles du bas ouvrent sur le premier rang. Les angles sont arrondis au pas choisi ; vérifiez les valeurs disponibles sur le système et validez au logiciel constructeur.</p>
-  </div>
-  <div class="panel" data-mem="Champ proche / lointain">
-    <div class="ph"><h2>Champ proche / lointain</h2><small>formule de Heil</small></div>
-    <div class="grid"><label class="f">Fréquence Hz<input id="aF" type="number" step="any" inputmode="decimal" value="1000"></label></div>
-    <div class="kv" style="margin-top:10px">
-      <div><span>Transition</span><b id="aR" class="acc"></b></div><div><span>Contrôle vertical dès</span><b id="aFmin"></b></div><div><span>Atténuation 1er → dernier rang</span><b id="aAtt"></b></div>
-    </div>
-    <p class="note">Jusqu'à la transition l'atténuation suit ≈ −3 dB par doublement de distance (onde cylindrique), au-delà −6 dB. Hauteur de ligne = nb d'enceintes × hauteur.</p>
-  </div>
-  <div class="panel" data-mem="Subs end-fire / cardio">
-    <div class="ph"><h2>Subs end-fire / cardio</h2></div>
-    <div class="grid"><label class="f">Espacement entre rangs m<input id="aSp" type="number" step="any" inputmode="decimal" value="1.0"></label></div>
-    <div class="kv" style="margin-top:10px">
-      <div><span>End-fire : délai par rang</span><b id="aEf" class="acc"></b></div><div><span>Cardio : sub arrière, pol. inversée</span><b id="aCd"></b></div><div><span>Fréq. idéale λ/4</span><b id="aQf"></b></div>
-    </div>
-    <p class="note">End-fire : le rang arrière part sans délai, chaque rang vers l'avant reçoit un délai de plus. Cardio : le sub retourné est retardé de l'espacement entre faces avant et polarité inversée.</p>
   </div>
 </section>
 
@@ -674,7 +633,6 @@ function show(t){
   tabs.forEach(b=>b.setAttribute('aria-selected',b.dataset.t===t));
   $$('main>section').forEach(s=>s.hidden=s.id!=='t-'+t);
   store.set('regie.tab',t);
-  if(t==='array')drawArray();
   if(t==='delai')drawIR();
   if(t==='trigo'){drawScene();calcTri()}
   if(t==='rta'){RA.dirty=true;drawRTA();drawSG(0,false)}
@@ -1292,79 +1250,6 @@ function calcVisee(){const dh=num('#g4H'),dd=num('#g4D');
   $('#g4A').textContent=f(Math.atan2(dh,dd)*R2D,1)+'°'; $('#g4L').textContent=f(Math.hypot(dh,dd),2)+' m'; $('#g4P').textContent=f(dh/dd*100,1)+' %'}
 function calcTrigo(){renderTrigo();calcTri();calcHaut();calcVisee()}
 
-/* ================= LINE ARRAY ================= */
-$$('#t-array input, #t-array select').forEach(i=>i.addEventListener('input',()=>{calcArray();drawArray()}));
-let ARR=null;
-function calcArray(){
-  const Hh=num('#aH'),n=Math.max(2,Math.min(24,Math.round(num('#aN')||2))),b=num('#aB'),D1=num('#aD1'),D2=num('#aD2'),ear=num('#aE'),mx=num('#aMax'),st=parseFloat($('#aStep').value);
-  if(![Hh,b,D1,D2,ear,mx].every(isFinite)||D2<=D1||b<=0){ARR=null;return}
-  const boxes=[]; let P={x:0,y:Hh}, prev=null;
-  for(let i=0;i<n;i++){
-    const tgt=D2*Math.pow(D1/D2,i/(n-1));
-    let a=Math.atan2(P.y-ear,tgt-P.x), c;
-    for(let k=0;k<4;k++){c={x:P.x-Math.sin(a)*b/2,y:P.y-Math.cos(a)*b/2};a=Math.atan2(c.y-ear,tgt-c.x)}
-    let splay=0;
-    if(prev===null){a=rad(Math.round(deg(a)*10)/10)}
-    else{splay=Math.round(deg(a-prev)/st)*st; splay=Math.max(0,Math.min(mx,splay)); a=prev+rad(splay)}
-    c={x:P.x-Math.sin(a)*b/2,y:P.y-Math.cos(a)*b/2};
-    const imp=a>1e-4?c.x+(c.y-ear)/Math.tan(a):Infinity;
-    boxes.push({P:{...P},c,a,splay,imp,tgt});
-    P={x:P.x-Math.sin(a)*b,y:P.y-Math.cos(a)*b}; prev=a;
-  }
-  ARR={boxes,Hh,b,D1,D2,ear,n,low:P};
-  const last=boxes[n-1], first=boxes[0];
-  $('#aSite').textContent=f(-deg(first.a),1)+'°';
-  $('#aTot').textContent=f(deg(last.a-first.a),1)+'°';
-  $('#aLen').textContent=f(n*b,2)+' m';
-  $('#aLow').textContent=f(P.y,2)+' m';
-  const w=[];
-  if(last.imp>D1*1.15)w.push(`Le bas de ligne touche à ${f(last.imp,1)} m : le 1er rang (${f(D1,1)} m) est mal couvert. Augmentez l'angle max, ajoutez des enceintes ou prévoyez des front-fills.`);
-  if(P.y<ear+0.5)w.push('Le bas du système est sous la hauteur d’oreille du public : remontez l’accroche.');
-  $('#aWarn').hidden=!w.length; $('#aWarn').innerHTML=w.join('<br>');
-  $('#aTab').innerHTML='<tr><th>#</th><th>Angle inter</th><th>Site</th><th>Impact</th></tr>'+
-    boxes.map((x,i)=>`<tr><td>${i+1}</td><td>${i?f(x.splay,st===0.25?2:st===0.5?1:0)+'°':'bumper'}</td><td>${f(-deg(x.a),1)}°</td><td>${isFinite(x.imp)?f(x.imp,1)+' m':'∞'}</td></tr>`).join('');
-  // Champ proche
-  const c=C(), Lm=n*b, fq=num('#aF'), fk=fq/1000, q=3*fk*Lm;
-  const r=q>1?1.5*fk*Lm*Lm*Math.sqrt(1-1/(q*q)):0;
-  $('#aR').textContent=f(r,1)+' m'; $('#aFmin').textContent=f(c/Lm,0)+' Hz';
-  const attS=d=>r<=0?20*Math.log10(d):(d<=r?10*Math.log10(d):10*Math.log10(r)+20*Math.log10(d/r));
-  $('#aAtt').textContent='−'+f(attS(D2)-attS(D1),1)+' dB';
-  const sp=num('#aSp');
-  $('#aEf').textContent=f(sp/c*1000,2)+' ms'; $('#aCd').textContent=f(sp/c*1000,2)+' ms'; $('#aQf').textContent=f(c/(4*sp),0)+' Hz';
-}
-function drawArray(){
-  const cv=$('#aCv'); if(cv.offsetParent===null)return;
-  const {w,h,d}=fitCanvas(cv), g=cv.getContext('2d'); g.clearRect(0,0,w,h);
-  if(!ARR)return;
-  const {boxes,Hh,D1,D2,ear}=ARR, pad=14*d;
-  const xmin=-2, xmax=D2*1.05, ymax=Hh+1;
-  const s=(w-2*pad)/(xmax-xmin), sy=Math.min((h-2*pad)/ymax,s*4), ex=sy/s;
-  const X=x=>pad+(x-xmin)*s, Y=y=>h-pad-y*sy;
-  if(ex>1.05){g.fillStyle=css('--dim');g.font=`${10*d}px ${css('--mono')}`;g.textAlign='right';g.fillText('échelle verticale ×'+f(ex,1),w-6*d,14*d)}
-  g.lineWidth=1*d;
-  // sol
-  g.strokeStyle=css('--line'); g.beginPath(); g.moveTo(0,Y(0)); g.lineTo(w,Y(0)); g.stroke();
-  // public
-  g.strokeStyle=css('--dim'); g.setLineDash([4*d,4*d]); g.beginPath(); g.moveTo(X(D1),Y(ear)); g.lineTo(X(D2),Y(ear)); g.stroke(); g.setLineDash([]);
-  g.fillStyle=css('--dim'); g.font=`${10*d}px ${css('--mono')}`; g.textAlign='center';
-  g.fillText(f(D1,0)+' m',X(D1),Y(0)+0*d-3*d); g.fillText(f(D2,0)+' m',X(D2)-10*d,Y(0)-3*d);
-  // rayons
-  const acc=css('--accent');
-  boxes.forEach((bx,i)=>{
-    const end=isFinite(bx.imp)&&bx.imp<xmax?{x:bx.imp,y:ear}:{x:xmax,y:bx.c.y-Math.tan(bx.a)*(xmax-bx.c.x)};
-    g.strokeStyle=acc; g.globalAlpha=0.35; g.beginPath(); g.moveTo(X(bx.c.x),Y(bx.c.y)); g.lineTo(X(end.x),Y(end.y)); g.stroke();
-    g.globalAlpha=1;
-  });
-  // enceintes
-  const depth=ARR.b*1.4;
-  boxes.forEach(bx=>{
-    const a=bx.a, ux=Math.cos(a), uy=-Math.sin(a), vx=-Math.sin(a), vy=-Math.cos(a);
-    const p=bx.P, q={x:p.x+vx*ARR.b,y:p.y+vy*ARR.b};
-    g.beginPath(); g.moveTo(X(p.x),Y(p.y)); g.lineTo(X(q.x),Y(q.y)); g.lineTo(X(q.x-ux*depth),Y(q.y-uy*depth)); g.lineTo(X(p.x-ux*depth),Y(p.y-uy*depth)); g.closePath();
-    g.fillStyle=css('--panel2'); g.fill(); g.strokeStyle=css('--fg'); g.stroke();
-  });
-}
-
 /* ================= AUDIO COMMUN ================= */
 let ctx=null, merger=null;
 async function ensureCtx(){
@@ -1801,8 +1686,8 @@ function drawIR(){
 }
 
 /* ---------- Init ---------- */
-function refreshAll(){calcSon();calcTrigo();calcArray();if(curTab==='array')drawArray();showDelay()}
-window.addEventListener('resize',()=>{if(curTab==='array')drawArray();if(curTab==='delai')drawIR();if(curTab==='trigo'){drawScene();calcTri()}if(curTab==='rta')redrawRTA()});
+function refreshAll(){calcSon();calcTrigo();showDelay()}
+window.addEventListener('resize',()=>{if(curTab==='delai')drawIR();if(curTab==='trigo'){drawScene();calcTri()}if(curTab==='rta')redrawRTA()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&curTab==='heures')renderHeures()});
 initMem();
 loadTrigo();
